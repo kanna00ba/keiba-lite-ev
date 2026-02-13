@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>Keiba Lite EV Dashboard</title>
+<script src="/static/plotly.min.js"></script>
+<style>
+body { font-family: Arial; margin: 20px; }
+table { border-collapse: collapse; width: 100%; margin-top: 10px; }
+th, td { border: 1px solid #ccc; padding: 5px; text-align: center; }
+th { background-color: #f0f0f0; }
+.central { background-color: #e0f7fa; }
+.local { background-color: #fff9c4; }
+.red { background-color: #ffcccc; }
+.green { background-color: #ccffcc; }
+button { margin-top: 10px; padding: 5px 10px; }
+</style>
+</head>
+<body>
+<h1>競馬ダッシュボード（中央＋地方）</h1>
+
+<form id="race_form">
+<label for="race_type">競馬種別:</label>
+<select id="race_type" name="race_type">
+  <option value="central">中央競馬</option>
+  <option value="local">地方競馬</option>
+</select>
+<button type="button" onclick="fetchData()">更新</button>
+</form>
+
+<div id="dashboard"></div>
+<div id="odds_graph"></div>
+
+<script>
+async function fetchData() {
+    const race_type = document.getElementById("race_type").value;
+    const res = await fetch(`/api/races?race_type=${race_type}`);
+    const data = await res.json();
+    const dashboardDiv = document.getElementById("dashboard");
+    dashboardDiv.innerHTML = "";
+
+    let html = `<h2>オッズ・順位前差比率</h2>
+        <table>
+        <thead>
+        <tr>
+        <th>レースID</th><th>レース名</th><th>単勝オッズ</th><th>単勝比率</th>
+        <th>複勝オッズ</th><th>複勝比率</th><th>馬連オッズ</th><th>馬連比率</th>
+        </tr>
+        </thead><tbody>`;
+
+    data.races.forEach(race=>{
+        html += `<tr class="${race_type}">`;
+        html += `<td>${race.race_id}</td><td>${race.name}</td>`;
+        html += `<td>${race.win.join(", ")}</td><td>${race.win_ratio.map((v,i)=>`<span class="${race.win_color[i]}">${v}</span>`).join(", ")}</td>`;
+        html += `<td>${race.place.join(", ")}</td><td>${race.place_ratio.map((v,i)=>`<span class="${race.place_color[i]}">${v}</span>`).join(", ")}</td>`;
+        html += `<td>${Object.entries(race.quinella).map(([k,v])=>`${k}:${v}`).join(", ")}</td>`;
+        html += `<td>${Object.entries(race.quinella_ratio).map(([k,v])=>`<span class="${race.quinella_color[k]}">${v}</span>`).join(", ")}</td>`;
+        html += `</tr>`;
+    });
+    html += `</tbody></table>`;
+
+    html += `<h2>EVランキング</h2>
+    <table>
+    <thead><tr><th>順位</th><th>レースID</th><th>レース名</th><th>最大EV</th></tr></thead><tbody>`;
+    data.ev_ranking.forEach((r,i)=>{
+        html += `<tr class="${race_type}"><td>${i+1}</td><td>${r.race_id}</td><td>${r.name}</td><td>${r.max_ev}</td></tr>`;
+    });
+    html += `</tbody></table>`;
+    dashboardDiv.innerHTML = html;
+
+    const traces = data.races.map(race=>({
+        x: race.win.map((_,i)=>i+1),
+        y: race.win,
+        mode: 'lines+markers',
+        name: race.name
+    }));
+    Plotly.newPlot('odds_graph', traces, {title:'単勝オッズ推移', xaxis:{title:'馬番号'}, yaxis:{title:'オッズ'}});
+}
+
+fetchData();
+</script>
+</body>
+</html>
